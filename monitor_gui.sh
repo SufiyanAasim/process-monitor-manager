@@ -221,9 +221,11 @@ $(pwd)"
                 continue  # User clicked Back, or no processes to show
             fi
 
-            kill "$PID" && \
-            zenity --info "${NO_MARKUP[@]}" --text="Process $PID killed." || \
-            zenity --error "${NO_MARKUP[@]}" --text="Failed to kill process $PID."
+            if kill "$PID"; then
+                zenity --info "${NO_MARKUP[@]}" --text="Process $PID killed."
+            else
+                zenity --error "${NO_MARKUP[@]}" --text="Failed to kill process $PID."
+            fi
             ;;
 
         "Suspend a Process")
@@ -233,9 +235,11 @@ $(pwd)"
                 continue
             fi
 
-            kill -STOP "$PID" && \
-            zenity --info "${NO_MARKUP[@]}" --text="Process $PID suspended." || \
-            zenity --error "${NO_MARKUP[@]}" --text="Failed to suspend process $PID."
+            if kill -STOP "$PID"; then
+                zenity --info "${NO_MARKUP[@]}" --text="Process $PID suspended."
+            else
+                zenity --error "${NO_MARKUP[@]}" --text="Failed to suspend process $PID."
+            fi
             ;;
 
         "Resume a Process")
@@ -249,9 +253,11 @@ $(pwd)"
                 continue  # user clicked Back
             fi
 
-            kill -CONT "$PID" && \
-            zenity --info "${NO_MARKUP[@]}" --text="Process $PID resumed." || \
-            zenity --error "${NO_MARKUP[@]}" --text="Failed to resume process $PID."
+            if kill -CONT "$PID"; then
+                zenity --info "${NO_MARKUP[@]}" --text="Process $PID resumed."
+            else
+                zenity --error "${NO_MARKUP[@]}" --text="Failed to resume process $PID."
+            fi
             ;;
 
         "Credits")

@@ -5,7 +5,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$SCRIPT_DIR"
+cd "$SCRIPT_DIR" || exit 1
 
 PASS=0
 FAIL=0
@@ -390,6 +390,7 @@ check "pre-release status agrees between each release note and the releases inde
 # --- the workflow must actually pass prerelease through, or the doc marker is
 # decorative and every version publishes as a full release.
 (
+    # shellcheck disable=SC2016  # matching the literal ${{ }} text, not expanding it
     grep -q 'prerelease: \${{ steps.prerelease.outputs.value }}' "$SCRIPT_DIR/.github/workflows/release.yml" && \
     grep -q "Pre-release" "$SCRIPT_DIR/.github/workflows/release.yml"
 )
@@ -441,7 +442,7 @@ check "every zenity dialog passes --no-markup (except the static Credits text)" 
         | grep -oE 'zenity --(info|error|question)[^|&]*' \
         | grep 'NO_MARKUP' \
         | grep '\\n')
-    [[ -z "$OFFENDERS" ]] || { echo "  literal \\n in a --no-markup dialog:"; echo "$OFFENDERS"; exit 1; }
+    [[ -z "$OFFENDERS" ]] || { printf '  literal \\n in a --no-markup dialog:\n'; echo "$OFFENDERS"; exit 1; }
 )
 check "no --no-markup dialog uses a literal \\n (it would render verbatim)" $?
 
