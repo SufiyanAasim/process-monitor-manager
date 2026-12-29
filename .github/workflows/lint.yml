@@ -2,9 +2,13 @@ name: Lint
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   shellcheck:
@@ -33,3 +37,14 @@ jobs:
 
       - name: Compile check
         run: python3 -m py_compile modules/dashboard.py
+
+  smoke-test:
+    runs-on: ubuntu-latest
+    env:
+      # Runners don't set TERM, and the dashboard resize test needs it for curses.
+      TERM: xterm-256color
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Smoke test
+        run: ./tests/smoke_test.sh

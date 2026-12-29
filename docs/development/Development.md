@@ -109,7 +109,7 @@ One commit per release (`release: v5.1.0 - <Codename>`). No noise commits for mi
 ## Branch naming
 
 ```
-main
+master
 release/v5.1.0
 hotfix/search-empty-query
 feature/rpm-packaging

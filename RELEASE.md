@@ -72,7 +72,7 @@ All checks must pass before tagging. There's no need to manually build the relea
 git add -A
 git commit -m "release: v5.1.0 - Codename"
 git tag v5.1.0
-git push origin main --tags
+git push origin master --tags
 ```
 
 Include co-authors in the commit message if applicable:
