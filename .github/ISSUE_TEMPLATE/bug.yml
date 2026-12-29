@@ -11,7 +11,7 @@ body:
     attributes:
       label: Version
       description: Which version of Process Monitor & Manager are you using?
-      placeholder: "e.g. 5.0.0"
+      placeholder: "e.g. 6.0.0"
     validations:
       required: true
 
@@ -22,7 +22,7 @@ body:
       options:
         - CLI (monitor.sh)
         - GUI (monitor.sh --gui)
-        - Live Dashboard (dashboard.py)
+        - Live Dashboard (monitor.sh --dashboard)
     validations:
       required: true
 

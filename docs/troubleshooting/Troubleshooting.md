@@ -46,14 +46,38 @@ sudo apt install xterm -y
 ```
 Or run the dashboard directly from a terminal you already have open:
 ```bash
-python3 modules/dashboard.py
+./monitor.sh --dashboard
 ```
 
 ---
 
 ## Dashboard columns look misaligned
 
-Make sure you're on `v3.0.0` or later — earlier dashboard builds mis-parsed multi-word commands (see [CHANGELOG](../../CHANGELOG.md)). If it persists, your terminal window may be narrower than the rendered row width; widen the terminal.
+Make sure you're on `v3.0.0` or later — earlier dashboard builds mis-parsed multi-word commands (see [CHANGELOG](../../CHANGELOG.md)). If it persists, your terminal may be narrower than about 50 columns, the least the table needs; widen it.
+
+---
+
+## Dashboard says "Select a process first"
+
+Since [v6.0.0](../releases/v6.0.0.md), `k`, `s` and `r` act on the selected process. Press `Down` to select one, or `g` to go to a PID. The selection also clears when the process exits or no longer matches the search.
+
+---
+
+## Dashboard gauges show `n/a` or plain symbols
+
+`n/a` means `/proc/stat` or `/proc/meminfo` could not be read. The CPU gauge also shows it for the first two seconds, until there are two readings to compare. History graphs made of `_.:-=+*#` mean the terminal's locale is not UTF-8; set one with, for example, `export LANG=C.UTF-8`.
+
+---
+
+## Search doesn't find a process that is running
+
+Before [v6.0.0](../releases/v6.0.0.md), search only looked at the first 27 characters of the command. Update to `v6.0.0` or later.
+
+---
+
+## A menu number does something different
+
+The CLI menu was regrouped in [v6.0.0](../releases/v6.0.0.md), and Exit is now `0`. The release notes list the old and new numbers.
 
 ---
 
@@ -74,7 +98,7 @@ The PID you entered wasn't empty or numeric — re-enter using the numeric PID s
 
 ## `Refusing to signal PID <pid> — that's this session's own shell/process`
 
-Kill/Suspend/Resume (CLI, GUI, and Live Dashboard) refuse to target the running session's own process — suspending your own shell would freeze the session with no in-session way to resume it. This is expected behavior, not a bug; target a different process's PID.
+Kill/Suspend/Resume (CLI and Live Dashboard) refuse to target the running session's own process — suspending your own shell would freeze the session with no in-session way to resume it. This is expected behavior, not a bug; target a different process's PID.
 
 ---
 
@@ -146,9 +170,9 @@ If a dialog aborts with `Failed to set text ... from markup due to error parsing
 
 ---
 
-## "Open GitHub" button in Credits does nothing
+## GitHub buttons in Credits don't open a browser
 
-`xdg-open` isn't installed. Install it with:
+Neither `xdg-open` nor `wslview` is installed. Install `xdg-open` with:
 ```bash
 sudo apt install xdg-utils
 ```

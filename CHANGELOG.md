@@ -6,6 +6,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ---
 
+## [6.0.0] — "Arc" — 2026-12-29
+
+### Added
+- **Row selection in the Live Dashboard.** Arrow keys, PgUp/PgDn and Home/End select a process; `k`/`s`/`r` act on it and `g` jumps to a PID. The selection follows the process when the list reorders, and clears if the process exits. Kill asks first, with `f` to force (`SIGKILL`).
+- **System gauges in the Live Dashboard.** CPU and memory bars with a history graph, task counts, and load average.
+- **System Summary** in the CLI (option 1), the GUI, and `./monitor.sh --summary`.
+- **Command-line options:** `--dashboard`, `--summary`, `--version` and `--help`, plus short forms. `--gui` also works as `-g`.
+- Dashboard pause (Space), help screen (`?`), and a STATE column showing suspended processes.
+- "Show Process Tree" in the GUI. It was CLI-only before.
+- Smoke tests that drive the real dashboard by keyboard, run the GUI against a stand-in Zenity, check every menu number, and check that the version matches everywhere it is stated.
+
+### Changed
+- **Breaking: CLI menu regrouped and renumbered** into Inspect, Control and More. Exit is now `0` (or `q`) so it no longer moves when an option is added. See the [v6.0.0 notes](docs/releases/v6.0.0.md) for the old and new numbers.
+- **Breaking: dashboard `k`/`s`/`r` act on the selected process** and no longer ask for a PID.
+- **Breaking: unknown command-line options are rejected** with the usage text and exit status 2. They used to be ignored.
+- The dashboard refreshes on a clock and no longer re-runs `ps` on every keypress.
+- The GUI menu follows the same order as the CLI.
+
+### Fixed
+- **Search only matched the first 27 characters of a command** in the CLI, GUI and dashboard, because `ps` cuts the command column to that width. CSV exports were cut the same way.
+- **Pausing for two seconds in a dashboard prompt cancelled it**, and the rest of the typing then ran as shortcut keys.
+- **Closing a success message in the GUI also showed a failure message** after kill, suspend or resume.
+- Dashboard failure messages read "Failed to killed" instead of "Failed to kill".
+- The lint workflow was set to `main` while the repository uses `master`, so it never ran. It now runs on `master` and includes the smoke tests.
+
+---
+
 ## [5.0.0] — "Beacon" — 2026-07-15
 
 ### Added
@@ -118,6 +145,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ---
 
+[6.0.0]: docs/releases/v6.0.0.md
 [5.0.0]: docs/releases/v5.0.0.md
 [4.0.0]: docs/releases/v4.0.0.md
 [3.0.0]: docs/releases/v3.0.0.md

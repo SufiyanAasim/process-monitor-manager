@@ -237,8 +237,8 @@ pm = ProcessManager()
 
 class FakeResult:
     stdout = (
-        '  PID  PPID CMD                         %MEM %CPU\n'
-        '   100     1 /usr/bin/python3 -m http.server 8000   2.0 75.0\n'
+        '  PID  PPID STAT CMD                         %MEM %CPU\n'
+        '   100     1 Tl   /usr/bin/python3 -m http.server 8000   2.0 75.0\n'
     )
 
 import subprocess
@@ -247,6 +247,7 @@ procs = pm.fetch()
 assert len(procs) == 1
 assert procs[0].cmd == '/usr/bin/python3 -m http.server 8000'
 assert procs[0].cpu == '75.0'
+assert procs[0].state == 'Tl'
 sys.exit(0)
 PYEOF
 check "ProcessManager.fetch() parses multi-word commands correctly" $?
@@ -523,6 +524,280 @@ assert dashboard._load_threshold('PMM_HIGH_THRESHOLD', 50) == 99.0
 sys.exit(0)
 PYEOF
 check "config file is read when present, env var still overrides it (python)" $?
+
+# --- system gauges parse /proc correctly and never leave the 0-100 range ---
+python3 - <<'PYEOF'
+import sys, types
+sys.modules['curses'] = types.ModuleType('curses')
+sys.path.insert(0, 'modules')
+from dashboard import SystemStats, gauge, sparkline
+
+assert SystemStats.parse_cpu("cpu  10 0 10 70 10 0 0 0 5 5\ncpu0 1 1 1 1\n") == (80, 100)
+assert SystemStats.parse_mem("MemTotal: 1000 kB\nMemFree: 1 kB\nMemAvailable: 400 kB\n") == (600, 1000)
+assert SystemStats.cpu_percent((80, 100), (155, 200)) == 25.0
+assert SystemStats.cpu_percent((80, 100), (80, 100)) is None
+assert SystemStats.cpu_percent((80, 100), (70, 101)) == 100.0   # iowait went backwards
+assert gauge(50) == "[" + "#" * 10 + "-" * 10 + "]"
+assert len(gauge(-5)) == len(gauge(500)) == 22
+assert sparkline([0, 50, 100]) == "\u2581\u2585\u2588"
+assert sparkline([0, 50, 100], unicode_ok=False).isascii()
+
+stats = SystemStats()
+stats.update()
+stats.update()
+assert stats.mem is not None and 0 <= stats.mem <= 100
+sys.exit(0)
+PYEOF
+check "dashboard gauges parse /proc and stay within 0-100%" $?
+
+# --- the selection follows a PID, and never slides onto a neighbour ---
+python3 - <<'PYEOF'
+import sys, types
+sys.modules['curses'] = types.ModuleType('curses')
+sys.path.insert(0, 'modules')
+from dashboard import Dashboard, Process, ProcessManager
+
+class Fake(ProcessManager):
+    sent = []
+    def fetch(self):
+        return list(self.rows)
+    def send_signal(self, pid, sig):
+        self.sent.append((pid, sig))
+        return pid != "30"
+
+m = Fake()
+m.rows = [Process(str(p), "1", f"proc{p}", "0.0", str(100 - p), "S") for p in (10, 20, 30)]
+d = Dashboard(m)
+d.refresh()
+
+# Nothing is selected at first, so a stray key can't signal anything.
+d.signal_selected(None, "STOP", "suspend", "Suspended")
+assert m.sent == [] and "Select a process first" in d.message
+
+d.move(1); assert d.selected_pid == "10"
+d.move(1); assert d.selected_pid == "20"
+d.move(99); assert d.selected_pid == "30"
+d.move(-99); assert d.selected_pid == "10"
+
+# Reordering keeps the same process selected.
+d.go_to("20")
+m.rows.reverse()
+d.sort_field = "pid"
+d.refresh()
+assert d.selected().cmd == "proc20"
+
+# When it exits, the selection clears instead of moving to another process.
+m.rows = [r for r in m.rows if r.pid != "20"]
+d.refresh()
+assert d.selected_pid is None
+d.signal_selected(None, "STOP", "suspend", "Suspended")
+assert m.sent == []
+
+d.go_to("30")
+d.signal_selected(None, "STOP", "suspend", "Suspended")
+assert m.sent == [("30", "STOP")] and d.message == "Failed to suspend 30", d.message
+
+# Killing asks first; anything but y/f cancels.
+d.go_to("10")
+d.ask = lambda *a: ord("n")
+d.signal_selected(None, "TERM", "kill", "Killed")
+assert len(m.sent) == 1 and d.message == "Kill cancelled"
+d.ask = lambda *a: ord("f")
+d.signal_selected(None, "TERM", "kill", "Killed")
+assert m.sent[-1] == ("10", "KILL") and d.message == "Force killed 10"
+sys.exit(0)
+PYEOF
+check "dashboard selection follows its PID and never signals an unselected process" $?
+
+# --- drive the real dashboard by keyboard: search, select, suspend, kill.
+# The pause inside the search prompt is longer than the refresh interval, which
+# used to abandon the prompt and run the rest of the typing as shortcut keys.
+python3 - <<PYEOF
+import fcntl, os, pty, select, struct, subprocess, sys, termios, time
+
+target = subprocess.Popen(["sleep", "54321"])
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("python3", ["python3", "$SCRIPT_DIR/modules/dashboard.py"])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+seen = b""
+
+def wait_for(condition, timeout=10):
+    global seen
+    end = time.time() + timeout
+    while time.time() < end:
+        if condition():
+            return
+        if select.select([fd], [], [], 0.05)[0]:
+            seen += os.read(fd, 65536)
+    raise SystemExit("timed out; screen output ended with: %r" % seen[-400:])
+
+def state():
+    with open("/proc/%d/stat" % target.pid) as f:
+        return f.read().rsplit(")", 1)[1].split()[0]
+
+try:
+    # Check the target's real state rather than the screen: curses only sends
+    # the characters that changed, so text on screen can't be matched reliably.
+    wait_for(lambda: b"Tasks:" in seen)
+    os.write(fd, b"? ")                 # open and close the help screen
+    os.write(fd, b"/")
+    pause = time.time() + 2.5
+    wait_for(lambda: time.time() > pause)
+    os.write(fd, b"sleep 54321\n")
+    os.write(fd, b"\x1bOB")             # Down: the only match is the target
+    os.write(fd, b"s")
+    wait_for(lambda: state() == "T")
+    os.write(fd, b"r")
+    wait_for(lambda: state() == "S")
+    os.write(fd, b"ky")
+    wait_for(lambda: target.poll() is not None)
+    assert target.returncode == -15, target.returncode
+    os.write(fd, b"q")
+    end = time.time() + 5
+    while time.time() < end:
+        if select.select([fd], [], [], 0.05)[0]:
+            try:
+                os.read(fd, 65536)
+            except OSError:
+                break
+    assert os.waitpid(pid, 0)[1] == 0
+    pid = None
+finally:
+    if target.poll() is None:
+        target.kill()
+    if pid:
+        os.kill(pid, 9)
+PYEOF
+check "dashboard works end to end by keyboard (search, select, suspend, resume, kill)" $?
+
+# --- search and export see the whole command line, not ps's first 27 characters ---
+(
+    source modules/monitor_module.sh
+    (exec -a "a-program-name-longer-than-27-characters-needle" sleep 60) &
+    LONG_PID=$!
+    trap 'kill "$LONG_PID"' EXIT
+    sleep 0.3
+
+    find_processes "characters-NEEDLE" | grep "^ *$LONG_PID " >/dev/null || { echo "  search missed it"; exit 1; }
+    find_processes "$LONG_PID" | grep "^ *$LONG_PID " >/dev/null || { echo "  PID search missed it"; exit 1; }
+    ! find_processes "characters.needle" | grep "^ *$LONG_PID " >/dev/null || { echo "  matched as a regex"; exit 1; }
+
+    cd "$(mktemp -d)" || exit 1
+    grep "^$LONG_PID,.*-needle 60" "$(export_csv)" >/dev/null || { echo "  export cut it short"; exit 1; }
+
+    python3 - "$SCRIPT_DIR/modules" "$LONG_PID" <<'PYEOF'
+import sys, types
+sys.modules['curses'] = types.ModuleType('curses')
+sys.path.insert(0, sys.argv[1])
+from dashboard import ProcessManager
+m = ProcessManager()
+assert sys.argv[2] in [p.pid for p in m.filter(m.fetch(), "characters-needle")]
+PYEOF
+)
+check "search and CSV export use the full command line (CLI, GUI, dashboard)" $?
+
+# --- system summary reports every line, with sane percentages ---
+(
+    source modules/monitor_module.sh
+    OUT=$(system_summary 2>&1)
+    for label in CPU Memory Swap Load Uptime Tasks "Top CPU" "Top MEM"; do
+        grep -q "^$label  *[^ ]" <<< "$OUT" || { echo "  missing line: $label"; exit 1; }
+    done
+    [[ $(wc -l <<< "$OUT") -eq 8 ]] || { echo "  unexpected extra output:"; echo "$OUT"; exit 1; }
+    CPU=$(cpu_usage)
+    awk -v c="$CPU" 'BEGIN { exit !(c >= 0 && c <= 100) }' && \
+    [[ "$(usage_bar 50)" == "[##########----------]" ]] && \
+    [[ "$(usage_bar 0)" == "[--------------------]" ]]
+)
+check "system_summary prints every line and usage_bar scales correctly" $?
+
+# --- command-line options ---
+(
+    [[ "$(./monitor.sh --version)" == "Process Monitor & Manager v"* ]] && \
+    ./monitor.sh --help | grep -- "--dashboard" >/dev/null && \
+    ./monitor.sh --summary | grep "^Memory" >/dev/null && \
+    ! ./monitor.sh --nonsense >/dev/null 2>&1
+)
+check "--version, --help and --summary work, and an unknown option fails" $?
+
+# --- every number the menu prints must run the action it's printed next to ---
+(
+    source modules/input_module.sh
+    for fn in show_system_summary show_process_info show_process_tree search_process show_alerts \
+              launch_dashboard kill_process suspend_process resume_process show_credits; do
+        eval "$fn() { echo $fn; }"
+    done
+    MENU=$(./monitor.sh <<< "0")
+    while IFS='|' read -r number label expected; do
+        grep -qE "^ +$number\. $label" <<< "$MENU" || { echo "  menu has no '$number. $label'"; exit 1; }
+        [[ "$(handle_user_input "$number")" == "$expected" ]] || { echo "  $number does not run $expected"; exit 1; }
+    done <<< "1|System Summary|show_system_summary
+2|Show Process Info|show_process_info
+3|Show Process Tree|show_process_tree
+4|Search Process|search_process
+5|Show Alerts|show_alerts
+6|Live Dashboard|launch_dashboard
+7|Kill Process|kill_process
+8|Suspend Process|suspend_process
+9|Resume Process|resume_process
+11|Credits|show_credits
+0|Exit|Exiting..."
+)
+check "every CLI menu number runs the action printed next to it" $?
+
+# --- every GUI menu entry has a handler ---
+(
+    ENTRIES=$(grep -oE '^ +(TRUE|FALSE) "[^"]+"' monitor_gui.sh | sed -E 's/^ +(TRUE|FALSE) //')
+    [[ $(wc -l <<< "$ENTRIES") -ge 12 ]] || exit 1
+    while IFS= read -r entry; do
+        grep -qF "        $entry)" monitor_gui.sh || { echo "  no handler for $entry"; exit 1; }
+    done <<< "$ENTRIES"
+)
+check "every GUI menu entry has a matching handler" $?
+
+# --- run the GUI against a stand-in zenity that picks menu actions from a list.
+# It exits 1 for --info, which is what zenity does when a message is closed with
+# Esc or X: that must not be mistaken for the action itself having failed.
+(
+    WORK=$(mktemp -d) || exit 1
+    sleep 60 &
+    TARGET=$!
+    trap 'kill "$TARGET" 2>/dev/null; rm -rf "$WORK"' EXIT
+
+    printf '%s\n' "System Summary" "Show Process Tree" "Search a Process" \
+        "Suspend a Process" "Resume a Process" "Kill a Process" "Exit" > "$WORK/actions"
+    cat > "$WORK/zenity" <<'STUB'
+#!/bin/bash
+case "$*" in
+    *"Process Manager GUI"*) head -n 1 "$WORK/actions"; sed -i 1d "$WORK/actions" ;;
+    *--text-info*)
+        for arg in "$@"; do [[ "$arg" == --filename=* ]] && cat "${arg#--filename=}" >> "$WORK/log"; done ;;
+    *--entry*|*--list*) echo "$TARGET" ;;
+    *) echo "$*" >> "$WORK/log"; exit 1 ;;
+esac
+STUB
+    chmod +x "$WORK/zenity"
+    export WORK TARGET
+    PATH="$WORK:$PATH" timeout 30 ./monitor.sh --gui >/dev/null || exit 1
+
+    for expected in "^Memory " "($TARGET)" "^ *$TARGET .*sleep 60" "$TARGET suspended" "$TARGET resumed" "$TARGET killed"; do
+        grep -q -- "$expected" "$WORK/log" || { echo "  GUI never showed: $expected"; exit 1; }
+    done
+    ! grep -- "--error" "$WORK/log"
+)
+check "GUI actions work, and closing a success message isn't reported as a failure" $?
+
+# --- the version is stated in several places; they must agree ---
+(
+    source modules/monitor_module.sh
+    TITLE="[$PMM_VERSION] — \"$PMM_CODENAME\""
+    [[ "$(grep -m1 '^## \[' CHANGELOG.md)" == "## $TITLE"* ]] || { echo "  CHANGELOG.md disagrees"; exit 1; }
+    grep -qF "version-$PMM_VERSION%20$PMM_CODENAME" README.md || { echo "  README badge disagrees"; exit 1; }
+    [[ -f "docs/releases/v$PMM_VERSION.md" ]] || { echo "  no release notes"; exit 1; }
+    [[ "$(grep -m1 '^- \[v' docs/releases/README.md)" == *"v$PMM_VERSION"* ]] || { echo "  releases index disagrees"; exit 1; }
+)
+check "code, README, CHANGELOG and release notes agree on the version" $?
 
 echo ""
 echo "$PASS passed, $FAIL failed"

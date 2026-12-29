@@ -8,7 +8,7 @@
 
 [![Bash](https://img.shields.io/badge/Bash-4.0%2B-4EAA25?style=flat&logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
-[![Version](https://img.shields.io/badge/version-5.0.0%20Beacon-7c3aed?style=flat)](docs/releases/v5.0.0.md)
+[![Version](https://img.shields.io/badge/version-6.0.0%20Arc-7c3aed?style=flat)](docs/releases/v6.0.0.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=flat)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Ubuntu%20%7C%20Linux-64748b?style=flat)]()
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-0ea5e9?style=flat)](CONTRIBUTING.md)
@@ -29,22 +29,27 @@ Not yet checked in — see [docs/images/](docs/images/) for how to add them. In 
 
 ## ✨ Features
 
+### 🖥️ System Summary
+- CPU, memory, swap, load, uptime, task counts, and the top processes on one page — CLI, GUI, or `./monitor.sh --summary`
+
 ### 📋 Process Info
 - Top processes by CPU usage (`pid`, `ppid`, `cmd`, `%mem`, `%cpu`)
 - Output color-coded by load — 🔴 ≥50%, 🟡 ≥20%, 🟢 below
 
 ### 🔎 Search
-- Filter the process table by name or PID, CLI or GUI
+- Filter the process table by PID or any part of the command line — CLI, GUI, or Live Dashboard
 
 ### 🚨 Alerts
 - One-shot report of every process currently above the CPU/MEM threshold (50% default, configurable)
 
 ### 📈 Live Dashboard
 - Auto-refreshing, curses-based terminal UI (`modules/dashboard.py`)
-- In-place search, and kill / suspend / resume without leaving the view
+- Select a process with the arrow keys, then kill, suspend, or resume it — no PID typing
+- CPU and memory gauges with a history graph, task counts, and load average
+- Search, sort, pause, and a built-in help screen (`?`)
 
 ### 🌳 Process Tree
-- Full hierarchy view via `pstree -p`
+- Full hierarchy view via `pstree`, CLI or GUI
 
 ### 📤 CSV Export
 - Snapshot the current process table to a timestamped `.csv` — CLI, GUI, or a keypress in the Live Dashboard
@@ -79,7 +84,7 @@ Not yet checked in — see [docs/images/](docs/images/) for how to add them. In 
                  │                        │
      ┌───────────▼────────────────────────▼───────────────┐
      │                  modules/                           │
-     │   monitor_module.sh  — info, search, alerts, tree   │
+     │   monitor_module.sh  — summary, search, alerts, tree│
      │   manage_module.sh   — kill, suspend, resume         │
      │   input_module.sh    — CLI menu dispatch              │
      └───────────────────────┬────────────────────────────┘
@@ -89,8 +94,8 @@ Not yet checked in — see [docs/images/](docs/images/) for how to add them. In 
                   │   (procps, psmisc)   │
                   └─────────────────────┘
 
-  modules/dashboard.py  ──►  ProcessManager + Dashboard classes
-                              (curses live view, launched from either mode)
+  modules/dashboard.py  ──►  ProcessManager + SystemStats + Dashboard classes
+                              (curses live view, from either mode or --dashboard)
 ```
 
 Full module breakdown in [docs/architecture/Architecture.md](docs/architecture/Architecture.md).
@@ -132,17 +137,20 @@ cd process-monitor-manager
 ### Launch modes
 
 ```bash
-./monitor.sh          # CLI menu           (or: make run)
-./monitor.sh --gui     # Zenity GUI         (or: make run-gui)
+./monitor.sh              # CLI menu           (or: make run)
+./monitor.sh --gui        # Zenity GUI         (or: make run-gui)
+./monitor.sh --dashboard  # Live Dashboard     (or: make dashboard)
+./monitor.sh --summary    # Print the system summary and exit
+./monitor.sh --help       # List every option
 ```
 
-From either mode, the **Live Dashboard** option launches `modules/dashboard.py` for a real-time, auto-refreshing view. Full walkthrough in [docs/guides/User-Guide.md](docs/guides/User-Guide.md).
+The **Live Dashboard** can also be opened from the CLI menu and the GUI. Full walkthrough in [docs/guides/User-Guide.md](docs/guides/User-Guide.md).
 
 ---
 
 ## ⚙️ Configuration
 
-The only runtime flag is `--gui`. Alert/color thresholds are configurable two ways — an environment variable always wins if set, otherwise a persisted config file is used, otherwise the defaults apply:
+Run `./monitor.sh --help` for the command-line options. Alert/color thresholds are configurable two ways — an environment variable always wins if set, otherwise a persisted config file is used, otherwise the defaults apply:
 
 | Variable | Default | Description |
 |----------|---------|--------------|
@@ -152,7 +160,7 @@ The only runtime flag is `--gui`. Alert/color thresholds are configurable two wa
 **One-off, via environment variable:**
 ```bash
 PMM_HIGH_THRESHOLD=80 PMM_MED_THRESHOLD=40 ./monitor.sh
-PMM_HIGH_THRESHOLD=80 PMM_MED_THRESHOLD=40 python3 modules/dashboard.py
+PMM_HIGH_THRESHOLD=80 PMM_MED_THRESHOLD=40 ./monitor.sh --dashboard
 ```
 
 **Persistent, via config file** (read by both the Bash modules and `dashboard.py`; an environment variable set at runtime still overrides it):
@@ -169,11 +177,11 @@ cp config/process-monitor-manager.example ~/.config/process-monitor-manager/conf
 There's no `.exe` equivalent for a Bash/Python Linux tool, but there are two real packaged-artifact options:
 
 ```bash
-./scripts/package-release.sh 5.0.0   # or: make package VERSION=5.0.0
-# → process-monitor-manager-v5.0.0.tar.gz — extract and run ./monitor.sh directly
+./scripts/package-release.sh 6.0.0   # or: make package VERSION=6.0.0
+# → process-monitor-manager-v6.0.0.tar.gz — extract and run ./monitor.sh directly
 
-./scripts/build-deb.sh 5.0.0         # or: make deb VERSION=5.0.0
-# → process-monitor-manager_5.0.0_all.deb — sudo apt install ./process-monitor-manager_5.0.0_all.deb
+./scripts/build-deb.sh 6.0.0         # or: make deb VERSION=6.0.0
+# → process-monitor-manager_6.0.0_all.deb — sudo apt install ./process-monitor-manager_6.0.0_all.deb
 #   installs a `process-monitor-manager` command on your PATH
 ```
 
@@ -187,6 +195,7 @@ We follow [Keep a Changelog](CHANGELOG.md) and [Semantic Versioning](https://sem
 
 | Version | Codename | Release Date | Status | Key Highlights | Release Notes |
 |---------|----------|--------------|--------|----------------|---------------|
+| `v6.0.0` | **Arc** | 2026-12-29 | Stable | Dashboard row selection, CPU/memory gauges with history, System Summary, regrouped menus, command-line options | [v6.0.0.md](docs/releases/v6.0.0.md) |
 | `v5.0.0` | **Beacon** | 2026-07-15 | Stable | Deep bug/robustness audit, Credits screens, config-file thresholds, `icon.svg` | [v5.0.0.md](docs/releases/v5.0.0.md) |
 | `v4.0.0` | **Signal** | 2026-07-15 | Stable | Configurable env thresholds, dashboard sorting, CSV export, `.deb`/`.tar.gz` CI automation | [v4.0.0.md](docs/releases/v4.0.0.md) |
 | `v3.0.0` | **Pulse** | 2026-04-20 | Stable | Process search, high-load alerts, live auto-refreshing curses dashboard (`dashboard.py`) | [v3.0.0.md](docs/releases/v3.0.0.md) |
@@ -211,10 +220,10 @@ process-monitor-manager/
 ├── config/
 │   └── process-monitor-manager.example  # Copy to ~/.config/process-monitor-manager/config
 ├── modules/
-│   ├── monitor_module.sh    # Process info, search, alerts, tree, colorizing
+│   ├── monitor_module.sh    # Version, summary, search, alerts, tree, CSV
 │   ├── manage_module.sh     # Kill, suspend, resume
 │   ├── input_module.sh      # CLI menu dispatch
-│   └── dashboard.py         # ProcessManager + Dashboard classes (live TUI)
+│   └── dashboard.py         # ProcessManager, SystemStats, Dashboard (live TUI)
 ├── scripts/
 │   ├── install-deps.sh      # apt install + chmod helper
 │   ├── lint.sh                # bash -n + shellcheck + py_compile
@@ -232,7 +241,7 @@ process-monitor-manager/
 │   └── releases/               # Per-version release notes
 ├── .github/
 │   ├── ISSUE_TEMPLATE/         # Bug, feature, docs, question, security templates
-│   ├── workflows/               # CI (lint) + release (package + publish on tag push)
+│   ├── workflows/               # CI (lint + smoke tests) + release (package + publish on tag push)
 │   ├── CODEOWNERS
 │   └── dependabot.yml
 ├── monitor.sh                    # CLI entry point
@@ -250,7 +259,7 @@ process-monitor-manager/
 
 ```bash
 ./scripts/lint.sh      # or: make lint  — bash -n, shellcheck, python compile check
-./tests/smoke_test.sh   # or: make test  — module loading, signal handling, dashboard parsing
+./tests/smoke_test.sh   # or: make test  — real processes, dashboard by keyboard, GUI logic
 ```
 
 There's no unit-test framework here — the project is a thin wrapper over `ps`/`pstree`/`kill`, so `smoke_test.sh` asserts against real (self-spawned) processes instead.
@@ -259,7 +268,7 @@ There's no unit-test framework here — the project is a thin wrapper over `ps`/
 
 ## ⚡ Performance
 
-`ps`/`pstree` calls dominate cost and scale with the OS's own process count, not with anything this tool does. The Live Dashboard re-fetches and re-renders on a fixed 2-second timer regardless of process count; there's no incremental diffing.
+`ps`/`pstree` calls dominate cost and scale with the OS's own process count, not with anything this tool does. The Live Dashboard re-fetches on a fixed 2-second timer; moving the selection redraws the list it already has.
 
 ---
 
@@ -273,12 +282,18 @@ Not applicable — this is a local CLI/GUI tool with no network-facing API.
 
 | Key | Action |
 |-----|--------|
-| `/` | Search / filter by name or PID |
+| `Up` / `Down` | Select a process |
+| `PgUp` / `PgDn` | Move one page |
+| `Home` / `End` | First / last process |
+| `g` | Go to a PID |
+| `k` | Kill the selected process — asks first (`y` = yes, `f` = force) |
+| `s` | Suspend the selected process |
+| `r` | Resume the selected process |
+| `/` | Search by command or PID (empty clears it) |
 | `o` | Cycle sort order — CPU → MEM → PID |
+| `Space` | Pause / continue refreshing |
 | `e` | Export the current (filtered/sorted) view to CSV |
-| `k` | Kill a process by PID |
-| `s` | Suspend a process by PID |
-| `r` | Resume a process by PID |
+| `?` | Help |
 | `q` | Quit the dashboard |
 
 ---
@@ -309,11 +324,13 @@ See [ROADMAP.md](ROADMAP.md) for what's shipped and what's planned next.
 
 **Can I change the 50%/20% alert and color thresholds?** Yes, two ways — set `PMM_HIGH_THRESHOLD` / `PMM_MED_THRESHOLD` for one run, or persist them in `~/.config/process-monitor-manager/config` (see the Configuration section above). An environment variable always overrides the config file.
 
+**Why did the menu numbers change in `v6.0.0`?** Options are now grouped by purpose and Exit is fixed at `0`, so later additions won't move it. The [v6.0.0 notes](docs/releases/v6.0.0.md) list the old and new numbers.
+
 **Why does "Live Dashboard" do nothing in the GUI?** No terminal emulator was found — see [Troubleshooting](docs/troubleshooting/Troubleshooting.md#live-dashboard-gui-action-does-nothing).
 
 **Why won't it let me suspend/kill a PID I entered?** As of `v5.0.0`, Kill/Suspend/Resume validate that the PID is numeric and refuse to target the running session's own process (suspending your own shell would freeze it with no way to resume from inside the session). Enter a different, real PID.
 
-**Why doesn't clicking "Open GitHub" in Credits do anything?** `xdg-open` isn't installed — install it with `sudo apt install xdg-utils`, or visit the GitHub link shown in the Credits text directly.
+**Why doesn't clicking a GitHub button in Credits open anything?** Neither `xdg-open` nor `wslview` is installed, so the link is shown as text instead. Install `xdg-open` with `sudo apt install xdg-utils`.
 
 ---
 

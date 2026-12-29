@@ -16,6 +16,8 @@ cd process-monitor-manager-v<version>
 ./monitor.sh
 ```
 
+The installed command takes the same options as `monitor.sh`, for example `process-monitor-manager --dashboard`.
+
 Both are built by [`scripts/build-deb.sh`](../../scripts/build-deb.sh) and [`scripts/package-release.sh`](../../scripts/package-release.sh); see [RELEASE.md](../../RELEASE.md) for how they're produced and attached to each tagged release.
 
 ## Ubuntu / Debian-based Linux (from source)

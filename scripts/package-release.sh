@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$SCRIPT_DIR"
 
-VERSION="${1:?Usage: package-release.sh <version, e.g. 5.0.0>}"
+VERSION="${1:?Usage: package-release.sh <version, e.g. 6.0.0>}"
 PKG_NAME="process-monitor-manager"
 OUT="${PKG_NAME}-v${VERSION}.tar.gz"
 

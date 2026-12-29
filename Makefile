@@ -1,4 +1,4 @@
-.PHONY: install lint test run run-gui package deb
+.PHONY: install lint test run run-gui dashboard package deb
 
 install:
 	./scripts/install-deps.sh
@@ -15,10 +15,13 @@ run:
 run-gui:
 	./monitor.sh --gui
 
-# Usage: make package VERSION=4.0.0
+dashboard:
+	./monitor.sh --dashboard
+
+# Usage: make package VERSION=6.0.0
 package:
 	./scripts/package-release.sh $(VERSION)
 
-# Usage: make deb VERSION=4.0.0
+# Usage: make deb VERSION=6.0.0
 deb:
 	./scripts/build-deb.sh $(VERSION)

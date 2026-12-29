@@ -18,7 +18,7 @@ Codenames follow a single consistent theme across all releases.
 
 Format:
 ```
-v5.1.0
+v6.1.0
 Codename: <Name>
 ```
 
@@ -27,9 +27,12 @@ Codename: <Name>
 ## 2. Update version references
 
 Update the version string in:
+- `modules/monitor_module.sh` — `PMM_VERSION` and `PMM_CODENAME`
 - `README.md` — version badge
 - `CHANGELOG.md` — new section header and footer reference link
 - `docs/releases/README.md` — add the new entry at the top of the list
+
+`tests/smoke_test.sh` fails if these do not match.
 
 ---
 
@@ -38,7 +41,7 @@ Update the version string in:
 Add a new section to `CHANGELOG.md` following the [Keep a Changelog](https://keepachangelog.com/) format:
 
 ```markdown
-## [5.1.0] — "Codename" — YYYY-MM-DD
+## [6.1.0] — "Codename" — YYYY-MM-DD
 
 ### Added
 ### Changed
@@ -51,7 +54,7 @@ Add a new section to `CHANGELOG.md` following the [Keep a Changelog](https://kee
 
 ## 4. Write the release doc
 
-Create `docs/releases/v5.1.0.md` using [v5.0.0.md](docs/releases/v5.0.0.md) as a template. Include: codename, overview, objectives, categorized change list (with an emoji + title subsection per notable item), architecture progress notes, known limitations, a compatibility table, and contributors. Close with **🚀 What's Next** if another version is already planned, or **🏁 Release Summary** if this is the current shipped release with nothing next in active development. Update the previous release doc's own closing section from **🏁 Release Summary** to **🚀 What's Next** now that it's no longer the latest.
+Create `docs/releases/v6.1.0.md` using [v6.0.0.md](docs/releases/v6.0.0.md) as a template. Include: codename, overview, objectives, categorized change list (with an emoji + title subsection per notable item), architecture progress notes, known limitations, a compatibility table, and contributors. Close with **🚀 What's Next** if another version is already planned, or **🏁 Release Summary** if this is the current shipped release with nothing next in active development. Update the previous release doc's own closing section from **🏁 Release Summary** to **🚀 What's Next** now that it's no longer the latest.
 
 ---
 
@@ -70,14 +73,14 @@ All checks must pass before tagging. There's no need to manually build the relea
 
 ```bash
 git add -A
-git commit -m "release: v5.1.0 - Codename"
-git tag v5.1.0
+git commit -m "release: v6.1.0 - Codename"
+git tag v6.1.0
 git push origin master --tags
 ```
 
 Include co-authors in the commit message if applicable:
 ```
-release: v5.1.0 - Codename
+release: v6.1.0 - Codename
 
 Co-authored-by: Contributor Name <their-github-registered-email@example.com>
 ```

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Process Monitor & Manager follows a thin-orchestrator design: `monitor.sh` and `monitor_gui.sh` are entry points that delegate to shared modules, which in turn wrap standard Linux process tools (`ps`, `pstree`, `kill`). The CLI and GUI implement most of their own display logic independently (a terminal menu vs. Zenity dialogs), but `monitor_gui.sh` sources `modules/monitor_module.sh` directly to reuse `export_csv()`, `show_credits`, and the `HIGH_THRESHOLD`/`MED_THRESHOLD` constants, rather than duplicating that logic.
+Process Monitor & Manager follows a thin-orchestrator design: `monitor.sh` and `monitor_gui.sh` are entry points that delegate to shared modules, which in turn wrap standard Linux process tools (`ps`, `pstree`, `kill`). The CLI and GUI implement most of their own display logic independently (a terminal menu vs. Zenity dialogs), but `monitor_gui.sh` sources `modules/monitor_module.sh` directly to reuse `system_summary()`, `find_processes()`, `export_csv()`, and the `HIGH_THRESHOLD` constant, rather than duplicating that logic.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -15,12 +15,12 @@ Process Monitor & Manager follows a thin-orchestrator design: `monitor.sh` and `
    │ (input_module) │     │  (inline case)  │
    └───────┬───────┘     └───────┬────────┘
            │                     │ sources monitor_module.sh
-           │                     │ (export_csv, thresholds only —
-           │                     │  Kill/Search/Alerts stay GUI-native)
+           │                     │ (summary, search, export,
+           │                     │  thresholds — the rest is GUI-native)
    ┌───────▼─────────────────────▼────────┐
    │              modules/                │
-   │  monitor_module.sh — info/search/     │
-   │    alerts/tree/colorizing/export      │
+   │  monitor_module.sh — summary/info/    │
+   │    search/alerts/tree/color/export    │
    │  manage_module.sh  — kill/suspend/    │
    │    resume, PID validation             │
    └───────────────────┬───────────────────┘
@@ -30,7 +30,7 @@ Process Monitor & Manager follows a thin-orchestrator design: `monitor.sh` and `
             └─────────────────────┘
 
   modules/dashboard.py — standalone, launched by either entry point.
-  Owns its own process fetch/render/input loop (ProcessManager + Dashboard).
+  Owns its own fetch/render/input loop (ProcessManager + SystemStats + Dashboard).
 ```
 
 All path resolution (`source`, entry-point-to-entry-point calls) is relative to `${BASH_SOURCE[0]}`, not the caller's working directory — every script works the same whether invoked as `./monitor.sh`, via an absolute path, or via the `.deb`'s `/usr/bin` wrapper.
@@ -41,12 +41,12 @@ All path resolution (`source`, entry-point-to-entry-point calls) is relative to 
 
 | Module | Responsibility |
 |--------|-----------------|
-| `monitor.sh` | CLI entry point. Renders the menu, reads a choice, dispatches via `input_module.sh`. |
-| `monitor_gui.sh` | GUI entry point. Zenity radiolist loop; each action is handled inline, except thresholds, CSV export, and Credits text, which it sources from `monitor_module.sh`. Its `pick_pid()` helper builds a two-column Zenity process picker (reused by Kill/Suspend/Resume) and `show_report()` renders read-only text views. Module-level `ICON_ARGS` and `NO_MARKUP` arrays are splatted into every `zenity` call — see *Zenity markup safety* below. |
-| `modules/monitor_module.sh` | `show_process_info`, `show_process_tree`, `search_process`, `show_alerts`, `export_csv`, `show_credits`, `colorize_line`, `launch_dashboard`. Also resolves `HIGH_THRESHOLD`/`MED_THRESHOLD` at source-time via the config-file precedence chain (see below). |
+| `monitor.sh` | Entry point. Handles the command-line options (`--gui`, `--dashboard`, `--summary`, `--version`, `--help`); with none, renders the menu, reads a choice, dispatches via `input_module.sh`. |
+| `monitor_gui.sh` | GUI entry point. Zenity radiolist loop; each action is handled inline, except the system summary, search, thresholds, and CSV export, which come from `monitor_module.sh`. Its `pick_pid()` helper builds a two-column Zenity process picker (reused by Kill/Suspend/Resume) and `show_report()` renders read-only text views. Module-level `ICON_ARGS` and `NO_MARKUP` arrays are splatted into every `zenity` call — see *Zenity markup safety* below. |
+| `modules/monitor_module.sh` | `PMM_VERSION`/`PMM_CODENAME`, `system_summary`, `show_system_summary`, `cpu_usage`, `usage_bar`, `find_processes`, `show_process_info`, `show_process_tree`, `search_process`, `show_alerts`, `export_csv`, `show_credits`, `colorize_line`, `launch_dashboard`. Also resolves `HIGH_THRESHOLD`/`MED_THRESHOLD` at source-time via the config-file precedence chain (see below). |
 | `modules/manage_module.sh` | `kill_process`, `suspend_process`, `resume_process` — all validate the PID via the internal `_validate_pid` helper (numeric, and not the running session's own PID) before signaling. |
 | `modules/input_module.sh` | `handle_user_input` — maps a CLI menu choice to the corresponding function. |
-| `modules/dashboard.py` | `Process` (data holder), `ProcessManager` (fetch/filter/sort/signal/CSV-export via `ps`/`kill`), `Dashboard` (curses render + input loop: search, sort, export, kill, suspend, resume, quit — signal actions validated the same way as the Bash side via `_validate_pid`/`_apply_signal`). |
+| `modules/dashboard.py` | `Process` (data holder), `ProcessManager` (fetch/filter/sort/signal/CSV-export via `ps`/`kill`), `SystemStats` (CPU, memory, and load from `/proc`, with history), `Dashboard` (curses render + input loop: selection, search, sort, pause, export, kill, suspend, resume, help, quit — signal actions validated the same way as the Bash side via `_validate_pid`/`_apply_signal`). |
 
 ---
 
@@ -58,9 +58,9 @@ All path resolution (`source`, entry-point-to-entry-point calls) is relative to 
 
 ## Data Flow — Signaling a Process (Kill/Suspend/Resume)
 
-1. **CLI** (`manage_module.sh`) and **Live Dashboard** (`dashboard.py`) prompt for a PID directly.
+1. **CLI** (`manage_module.sh`) prompts for a PID. **Live Dashboard** (`dashboard.py`) uses the selected row, and asks for confirmation before a kill.
 2. **GUI** (`monitor_gui.sh`) instead builds a Zenity list via `pick_pid()` from `ps -eo pid,comm`, filtered to only suspended (`stat` contains `T`) processes for "Resume".
-3. All three validate the PID before signaling: numeric, non-empty, and not equal to the running session's own PID or parent PID (self-suspend would otherwise freeze the session with no in-session recovery).
+3. The CLI and the Live Dashboard validate the PID before signaling: numeric, non-empty, and not equal to the running session's own PID or parent PID (self-suspend would otherwise freeze the session with no in-session recovery). The GUI only offers PIDs from its own list.
 4. `kill -<SIGNAL> <pid>` is invoked as an argument list, never through shell string interpolation.
 
 ## Data Flow — Configuration Resolution
@@ -91,7 +91,7 @@ Zenity's handling of an unsupported flag is to print `<flag> is not supported fo
 
 `dashboard.py` never reads `curses.LINES`/`curses.COLS`. Those are captured at `initscr` and go stale the moment the terminal is resized — measured: after a 24 → 10 row shrink they still reported 24, so a row loop sized from them wrote past the new last line, raised `curses.error`, and unwound the whole TUI.
 
-Every write instead goes through `Dashboard._addstr()`, which re-reads `stdscr.getmaxyx()` per call, clips the text to the current width, skips out-of-range coordinates, and swallows `curses.error` as a backstop. Row counts use `max(0, height - 5)` — a plain `height - 5` goes negative on a very short terminal, and `processes[:-n]` silently drops rows from the *end* rather than showing none.
+Every write instead goes through `Dashboard._addstr()`, which re-reads `stdscr.getmaxyx()` per call, clips the text to the current width, skips out-of-range coordinates, and swallows `curses.error` as a backstop. Row counts use `max(0, height - TOP_ROWS - 1)` — without the `max`, the count goes negative on a very short terminal, and a negative slice end silently drops rows from the *end* rather than showing none.
 
 `tests/smoke_test.sh` drives `draw()` through real resizes inside a pty to keep this honest.
 
@@ -103,6 +103,15 @@ Every write instead goes through `Dashboard._addstr()`, which re-reads `stdscr.g
 - **Python** (`dashboard.py`) returns the filename, or `None` on `OSError`. It must not raise: an exception escaping the curses loop takes the entire dashboard down.
 
 The Bash implementation deliberately avoids `if ! { … } > "$file"`. When a *redirection* fails, bash returns 1 for the whole construct and `!` does not invert it, so the negated form never fires.
+
+## Full Command Lines
+
+`ps` cuts `cmd` to 27 characters unless it is the last column or has an explicit width. Anything that searches or exports must avoid that, or matches beyond the cut are silently missed:
+
+- `find_processes()` (used by the CLI and GUI search) matches against `ps -eo pid,args`, where the command is the last column, and then prints the normal table for the matching PIDs.
+- `export_csv()` and `ProcessManager.fetch()` ask for `cmd:1024`.
+
+The CLI and GUI tables still show the short form, so that rows stay aligned.
 
 ## Icon Assets
 
@@ -117,6 +126,8 @@ The 48px box is not adjustable: it's GTK's dialog-icon size, and Zenity 4.x expo
 
 ## Data Flow — Live Dashboard
 
-1. `ProcessManager.fetch()` shells out to the same `ps` command and parses each line into a `Process` object. PID/PPID are taken as the first two tokens and `%MEM`/`%CPU` as the last two, so multi-word commands (with embedded flags/arguments) don't misalign the columns.
-2. `Dashboard.run()` loops on a timer (`stdscr.timeout`), re-fetching, re-filtering (`ProcessManager.filter()`, substring match on command or PID), and re-sorting (`ProcessManager.sort()`, cycled via `o` between CPU/MEM/PID) on every refresh tick or keypress.
-3. `e` calls `ProcessManager.export_csv()` on the currently filtered/sorted list — the Python equivalent of the Bash `export_csv()`, kept separate rather than shared since the two runtimes don't otherwise share code.
+1. `ProcessManager.fetch()` shells out to `ps` and parses each line into a `Process` object. PID/PPID/STAT are taken as the first three tokens and `%MEM`/`%CPU` as the last two, so multi-word commands (with embedded flags/arguments) don't misalign the columns.
+2. `Dashboard.run()` refreshes every `REFRESH_SECONDS` by the clock. Each refresh updates `SystemStats`, re-fetches, and calls `apply_view()` to filter (substring match on command or PID) and sort (CPU/MEM/PID). Keypresses in between only re-filter, re-sort, or redraw what was already fetched. This keeps navigation fast and gives the CPU gauge a steady interval.
+3. The selection is stored as a PID, not a row number, because rows reorder on every refresh. If that PID leaves the view, `apply_view()` clears the selection. It never moves to a neighbouring row, so a keypress can't signal a process the user didn't choose.
+4. `prompt()` and `ask()` turn the refresh timeout off while they wait. `getstr()` gives up on the whole line when the timeout expires, and the rest of the typing would then run as shortcut keys.
+5. `e` calls `ProcessManager.export_csv()` on the currently filtered/sorted list — the Python equivalent of the Bash `export_csv()`, kept separate rather than shared since the two runtimes don't otherwise share code.

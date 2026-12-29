@@ -21,12 +21,12 @@ cd process-monitor-manager
 ```bash
 ./monitor.sh                    # CLI menu
 ./monitor.sh --gui               # Zenity GUI
-python3 modules/dashboard.py     # Live dashboard directly
+./monitor.sh --dashboard         # Live dashboard directly
 ```
 
 ## Sanity-checking changes
 
-There is no automated unit-test suite (the project is a thin wrapper over `ps`/`pstree`/`kill`). Before submitting a change, run:
+There is no unit-test framework (the project is a thin wrapper over `ps`/`pstree`/`kill`). The smoke tests run the real scripts instead, including the dashboard by keyboard and the GUI against a stand-in Zenity. Before submitting a change, run:
 
 ```bash
 ./scripts/lint.sh          # bash -n + shellcheck (if installed) + python compile check
@@ -36,8 +36,8 @@ There is no automated unit-test suite (the project is a thin wrapper over `ps`/`
 ## Building packaged releases
 
 ```bash
-./scripts/package-release.sh 5.0.0   # requires the vX.Y.Z tag to already exist locally
-./scripts/build-deb.sh 5.0.0          # requires dpkg-dev (sudo apt install dpkg-dev)
+./scripts/package-release.sh 6.0.0   # requires the vX.Y.Z tag to already exist locally
+./scripts/build-deb.sh 6.0.0          # requires dpkg-dev (sudo apt install dpkg-dev)
 ```
 
 Both take a version string, not a tag name (no leading `v`). `package-release.sh` builds directly from the git tag via `git archive`, so tag the release before packaging it. See [RELEASE.md](../../RELEASE.md) for the full release process, and [Deployment.md](../deployment/Deployment.md) for how end users install the resulting artifacts.
@@ -52,10 +52,10 @@ process-monitor-manager/
 ├── config/
 │   └── process-monitor-manager.example  # Copy to ~/.config/process-monitor-manager/config
 ├── modules/
-│   ├── monitor_module.sh   # Process info, search, alerts, tree, colorizing
+│   ├── monitor_module.sh   # Version, system summary, process info, search, alerts, tree
 │   ├── manage_module.sh    # Kill, suspend, resume
 │   ├── input_module.sh     # CLI menu dispatch
-│   └── dashboard.py        # ProcessManager + Dashboard classes (live TUI)
+│   └── dashboard.py        # Live TUI: ProcessManager, SystemStats, Dashboard
 ├── scripts/
 │   ├── install-deps.sh     # apt install + chmod helper
 │   ├── lint.sh               # bash -n + shellcheck + py_compile
@@ -104,13 +104,13 @@ docs(readme): update installation section
 refactor(dashboard): extract sort-field cycling into its own method
 ```
 
-One commit per release (`release: v5.1.0 - <Codename>`). No noise commits for minor doc or config tweaks — stage everything into the release commit.
+One commit per release (`release: v6.1.0 - <Codename>`). No noise commits for minor doc or config tweaks — stage everything into the release commit.
 
 ## Branch naming
 
 ```
 master
-release/v5.1.0
+release/v6.1.0
 hotfix/search-empty-query
 feature/rpm-packaging
 feature/process-tree-filtering

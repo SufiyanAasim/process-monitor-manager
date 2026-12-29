@@ -88,21 +88,43 @@ show_report() {
 while true; do
     ACTION=$(zenity --list --title="Process Manager GUI" "${ICON_ARGS[@]}" \
         --text="Select an action to perform:" \
-        --radiolist \
+        --radiolist --width=420 --height=520 \
         --cancel-label="Exit" \
         --column="Select" --column="Action" \
-        TRUE "Show Process Info" \
+        TRUE "System Summary" \
+        FALSE "Show Process Info" \
+        FALSE "Show Process Tree" \
         FALSE "Search a Process" \
         FALSE "Show Alerts (High CPU/MEM)" \
         FALSE "Live Dashboard" \
-        FALSE "Export to CSV" \
         FALSE "Kill a Process" \
         FALSE "Suspend a Process" \
         FALSE "Resume a Process" \
+        FALSE "Export to CSV" \
         FALSE "Credits" \
         FALSE "Exit")
 
     case "$ACTION" in
+        "System Summary")
+            TEMP_FILE=$(mktemp)
+            system_summary > "$TEMP_FILE"
+            show_report "System Summary" "$TEMP_FILE"
+            rm -f "$TEMP_FILE"
+            ;;
+
+        "Show Process Tree")
+            if ! command -v pstree &>/dev/null; then
+                zenity --error "${NO_MARKUP[@]}" --text="pstree is required for the process tree.
+Install it with: sudo apt install psmisc"
+                continue
+            fi
+
+            TEMP_FILE=$(mktemp)
+            pstree -pl > "$TEMP_FILE"  # -l: otherwise lines are cut at 132 characters
+            show_report "Process Tree" "$TEMP_FILE"
+            rm -f "$TEMP_FILE"
+            ;;
+
         "Show Process Info")
             TEMP_FILE=$(mktemp)
             ps -eo pid,ppid,cmd,%mem,%cpu --sort=-%cpu | head -n 20 > "$TEMP_FILE"
@@ -124,11 +146,10 @@ while true; do
                 continue  # User clicked Back or entered nothing
             fi
 
-            PS_OUTPUT=$(ps -eo pid,ppid,cmd,%mem,%cpu --sort=-%cpu)
             TEMP_FILE=$(mktemp)
             {
-                head -n 1 <<< "$PS_OUTPUT"
-                tail -n +2 <<< "$PS_OUTPUT" | grep -iF -- "$QUERY"
+                ps -o pid,ppid,cmd,%mem,%cpu -p $$ | head -n 1  # just the header
+                find_processes "$QUERY"
             } > "$TEMP_FILE"
 
             if [[ $(wc -l < "$TEMP_FILE") -le 1 ]]; then

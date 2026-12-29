@@ -1,5 +1,14 @@
 # Roadmap
 
+## v6.0.0 — Arc ✅ Shipped
+
+- Row selection in the Live Dashboard, with kill, suspend and resume acting on the selected process.
+- CPU and memory gauges with history, and a System Summary in the CLI and GUI.
+- Regrouped menus with Exit fixed at `0`, and command-line options.
+- Search and CSV export on the full command line.
+
+See [docs/releases/v6.0.0.md](docs/releases/v6.0.0.md) for the full list.
+
 ## v5.0.0 — Beacon ✅ Shipped
 
 - Deep bug/robustness audit: executable bits, location-dependent sourcing, GUI list columns, PID validation, self-signal protection, search-as-regex, and CI gaps.
@@ -16,7 +25,7 @@ See [docs/releases/v5.0.0.md](docs/releases/v5.0.0.md) for the full list.
 - CSV export (CLI, GUI, and dashboard).
 - Packaged `.tar.gz` and `.deb` releases, automated via `.github/workflows/release.yml`.
 
-## v5.1.0 — Unnamed (planned)
+## v6.1.0 — Unnamed (planned)
 
 - `.rpm` packaging for Fedora/RHEL-based distributions.
 - Interactive process-tree filtering (highlight/collapse by search match).

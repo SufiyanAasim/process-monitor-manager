@@ -7,15 +7,16 @@
 
 handle_user_input() {
     case "$1" in
-        1) show_process_info ;;
-        2) kill_process ;;
-        3) suspend_process ;;
-        4) resume_process ;;
-        5) show_process_tree ;;
-        6) search_process ;;
-        7) show_alerts ;;
-        8) launch_dashboard ;;
-        9)
+        1) show_system_summary ;;
+        2) show_process_info ;;
+        3) show_process_tree ;;
+        4) search_process ;;
+        5) show_alerts ;;
+        6) launch_dashboard ;;
+        7) kill_process ;;
+        8) suspend_process ;;
+        9) resume_process ;;
+        10)
             local csv_file
             if csv_file=$(export_csv); then
                 echo "Exported current process snapshot to $csv_file"
@@ -23,8 +24,8 @@ handle_user_input() {
                 echo "Failed to export CSV — is the current directory writable?"
             fi
             ;;
-        10) show_credits ;;
-        11) echo "Exiting..."; exit 0 ;;
+        11) show_credits ;;
+        0|q|Q) echo "Exiting..."; exit 0 ;;
         *) echo "Invalid option!" ;;
     esac
 }
